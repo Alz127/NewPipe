@@ -35,6 +35,7 @@ import androidx.media.MediaBrowserServiceCompat;
 
 import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector;
 
+import org.schabi.newpipe.jam.JamSession;
 import org.schabi.newpipe.ktx.BundleKt;
 import org.schabi.newpipe.player.mediabrowser.MediaBrowserImpl;
 import org.schabi.newpipe.player.mediabrowser.MediaBrowserPlaybackPreparer;
@@ -170,6 +171,14 @@ public final class PlayerService extends MediaBrowserServiceCompat {
             return START_NOT_STICKY;
         }
 
+        if (JamSession.START.equals(intent.getAction())) {
+            JamSession.attach(player);
+            return START_NOT_STICKY;
+        }
+        if (intent.hasExtra(Player.PLAYER_INTENT_TYPE)) {
+            JamSession.detach(player);
+        }
+
         final PlayerType oldPlayerType = player.getPlayerType();
         player.handleIntent(intent);
         player.handleIntentPost(oldPlayerType);
@@ -195,7 +204,7 @@ public final class PlayerService extends MediaBrowserServiceCompat {
     @Override
     public void onTaskRemoved(final Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
-        if (player != null && !player.videoPlayerSelected()) {
+        if (player != null && (JamSession.owns(player) || !player.videoPlayerSelected())) {
             return;
         }
         onDestroy();
@@ -223,6 +232,7 @@ public final class PlayerService extends MediaBrowserServiceCompat {
                 // notify that the player is being destroyed
                 onPlayerStartedOrStopped.accept(null);
             }
+            JamSession.detach(player);
             player.destroy();
             player = null;
         }

@@ -19,6 +19,7 @@ import com.google.android.exoplayer2.ForwardingPlayer;
 import com.google.android.exoplayer2.Player.RepeatMode;
 import com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector;
 
+import org.schabi.newpipe.jam.JamSession;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.player.Player;
@@ -144,6 +145,20 @@ public class MediaSessionPlayerUi extends PlayerUi
             @Override
             public void pause() {
                 player.pause();
+            }
+
+            @Override
+            public void seekTo(final long positionMs) {
+                if (!JamSession.transport(player, "seek", positionMs)) {
+                    super.seekTo(positionMs);
+                }
+            }
+
+            @Override
+            public void seekTo(final int index, final long positionMs) {
+                if (!JamSession.transport(player, "seek", positionMs)) {
+                    super.seekTo(index, positionMs);
+                }
             }
         };
     }

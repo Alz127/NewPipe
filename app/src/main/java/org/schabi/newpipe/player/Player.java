@@ -82,6 +82,7 @@ import com.google.android.exoplayer2.trackselection.MappingTrackSelector;
 import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
 import com.google.android.exoplayer2.video.VideoSize;
 
+import org.schabi.newpipe.jam.JamSession;
 import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.databinding.PlayerBinding;
@@ -1716,6 +1717,9 @@ public final class Player implements PlaybackListener, Listener {
     }
 
     public void seekTo(final long positionMillis) {
+        if (JamSession.transport(this, "seek", positionMillis)) {
+            return;
+        }
         if (DEBUG) {
             Log.d(TAG, "seekBy() called with: position = [" + positionMillis + "]");
         }
@@ -1748,6 +1752,9 @@ public final class Player implements PlaybackListener, Listener {
     //region Player actions (play, pause, previous, fast-forward, ...)
 
     public void play() {
+        if (JamSession.transport(this, "play", 0)) {
+            return;
+        }
         if (DEBUG) {
             Log.d(TAG, "play() called");
         }
@@ -1774,6 +1781,9 @@ public final class Player implements PlaybackListener, Listener {
     }
 
     public void pause() {
+        if (JamSession.transport(this, "pause", 0)) {
+            return;
+        }
         if (DEBUG) {
             Log.d(TAG, "pause() called");
         }
@@ -1800,6 +1810,9 @@ public final class Player implements PlaybackListener, Listener {
     }
 
     public void playPrevious() {
+        if (JamSession.transport(this, "previous", 0)) {
+            return;
+        }
         if (DEBUG) {
             Log.d(TAG, "onPlayPrevious() called");
         }
@@ -1822,6 +1835,9 @@ public final class Player implements PlaybackListener, Listener {
     }
 
     public void playNext() {
+        if (JamSession.transport(this, "next", 0)) {
+            return;
+        }
         if (DEBUG) {
             Log.d(TAG, "onPlayNext() called");
         }
@@ -1978,6 +1994,9 @@ public final class Player implements PlaybackListener, Listener {
     //region Play queue, segments and streams
 
     private void maybeAutoQueueNextStream(@NonNull final StreamInfo info) {
+        if (JamSession.owns(this)) {
+            return;
+        }
         if (playQueue == null || playQueue.getIndex() != playQueue.size() - 1
                 || getRepeatMode() != REPEAT_MODE_OFF
                 || !PlayerHelper.isAutoQueueEnabled(context)) {

@@ -30,6 +30,7 @@
 
     <application
         android:name=".App"
+        android:networkSecurityConfig="@xml/jam_network"
         android:allowBackup="true"
         android:banner="@mipmap/newpipe_tv_banner"
         android:icon="@mipmap/ic_launcher"
@@ -39,6 +40,8 @@
         android:theme="@style/OpeningTheme"
         android:memtagMode="async"
         tools:ignore="AllowBackup">
+        <activity android:name=".jam.JamActivity" android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
