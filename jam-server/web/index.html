@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#18191c">
+  <title>Listen Room · Jam controller</title>
+  <link rel="stylesheet" href="/controller.css">
+  <script defer src="/controller.js"></script>
+</head>
+<body>
+<main class="shell">
+  <header><div class="brand"><i class="mark" aria-hidden="true"><b></b><b></b><b></b><b></b></i>Listen Room</div>
+    <button id="leave" type="button" class="subtle" hidden>Leave room</button></header>
+  <section id="lobby" aria-labelledby="join-title">
+    <div class="sleeve" aria-hidden="true"><div class="record"><div class="label"></div></div><div class="jacket"></div></div>
+    <h1 id="join-title">Join a room<span>.</span></h1>
+    <p class="intro">Enter the five-letter code from your host’s Jam screen.</p>
+    <form id="join-form">
+      <label for="code">Room code</label>
+      <input id="code" class="code" name="code" maxlength="5" minlength="5" placeholder="ABCDE" required autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+      <button class="primary wide" id="join" type="submit">Join room <span aria-hidden="true">→</span></button>
+    </form>
+    <p class="status" role="status" id="join-status"></p>
+  </section>
+  <section id="controller" hidden aria-label="Room controller">
+    <p id="room-code" class="room-code"></p>
+    <article class="player">
+      <div class="player-top"><span>Now playing</span><i class="mini-record" aria-hidden="true"></i></div>
+      <h1 id="track-title"></h1><p id="track-artist"></p>
+      <progress id="progress" value="0" max="1" aria-label="Playback progress"></progress>
+      <div class="times"><span id="elapsed">0:00</span><span id="duration">0:00</span></div>
+      <button class="primary wide" id="transport" type="button">Play</button>
+    </article>
+    <p class="status" id="room-status" role="status"></p>
+    <div class="queue-heading"><h2>Queue <span id="count"></span></h2><button id="open-add" class="subtle" type="button">+ Add song</button></div>
+    <p id="empty" class="muted">Add the first song to this room.</p>
+    <ol id="queue"></ol>
+  </section>
+</main>
+<dialog id="add-dialog" aria-labelledby="add-title">
+  <div class="dialog-head"><h2 id="add-title">Add a song</h2><button class="subtle" id="close-add" type="button">Close</button></div>
+  <form id="add-form">
+    <label for="song-url">YouTube or YouTube Music link</label>
+    <input id="song-url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste a song link" maxlength="2048" required>
+    <div id="details" hidden>
+      <label for="song-title">Song title</label><input id="song-title" maxlength="512">
+      <label for="artist">Artist <small>(optional)</small></label><input id="artist" maxlength="512">
+      <label for="length">Duration</label><input id="length" type="text" placeholder="m:ss" autocapitalize="none" maxlength="10">
+    </div>
+    <p class="status" id="add-status" role="status"></p>
+    <button id="submit-song" class="primary wide" type="submit">Add to queue</button>
+  </form>
+</dialog>
+</body></html>

@@ -35,14 +35,23 @@ Start the Node server, run the proxy and enter the same `https://jam.example.org
 
 ## Listen together
 
+In a regular saved or online playlist, tap the video where you want to start. The player keeps the playlist and advances as each video finishes. Open the player queue to turn **Shuffle** on. The selected video continues, followed by the rest of the shuffled queue. **Play All**, background and popup playback also use the playlist queue. The player's repeat setting still applies.
+
 - **Add track or playlist** accepts a supported NewPipe stream or remote playlist URL. The app extracts the title, artist or uploader, duration, service and canonical URL. Playlist pages are fetched in order and added as one operation. For a saved local playlist, open it while connected and select **Add playlist to Jam** from its menu.
 - The room holds up to 250 on-demand tracks of known duration. A full queue or unsupported track causes the whole import to fail. Duplicate tracks receive distinct queue IDs.
+- In Jam, the host can tap **Shuffle upcoming tracks**. Everyone sees the same order. Switching back to normal restores insertion order for the remaining tracks. When the host's player finishes a video, all devices advance once. Playback stops after the last track.
 - Guests can add tracks by default. The host can switch adding permissions in the room, select or remove a track by tapping its queue row, or use **Play**, **Pause**, the seek bar, **Previous** and **Next**. Selecting a row preserves the current play/pause state.
 - Back returns to NewPipe. While Jam playback is active, Android’s media notification stays available and playback continues with the screen off. Starting a separate NewPipe playback action returns control to the normal player on that device.
 - Lost connections retry automatically with backoff. The phone pauses after consecutive failed polls and catches up to the server clock when it reconnects. After an app restart, open **Jam** to resume the saved membership. **End room** closes it for everyone. **Leave room** removes a guest.
 - Rooms last until the host ends them, the server restarts, or six hours pass without authenticated activity. The room code is an invitation. Host and guest credentials are separate random tokens kept in app-private, backup-excluded storage.
 
-## Build and test
+## Join from an iPhone
+
+On Android, host a Jam using your public HTTPS room server. On the iPhone, open that same server address in Safari, enter the host's five-letter code and tap **Join room**. **Add song** accepts YouTube and YouTube Music links. When YouTube withholds details, enter the title and track length. **Play** and **Pause** control the Android playback. The iPhone acts as a remote. Reloading the same tab restores its membership. The Android host can tap **Lock guest controls** to disable additions and remote playback controls.
+
+For the standalone Render server repository, keep the server files at the repository root with the `web` folder alongside `server.mjs` and `song.mjs`. Use one Node web service with build command `node --check server.mjs` and start command `node server.mjs`. It listens on Render's assigned port. An existing start command that sets `HOST=0.0.0.0` also works. Deploy the updated server for browser controls and Jam shuffle. Each deploy clears rooms held in memory.
+
+## Build and update the Android app
 
 Install JDK 21 and the Android SDK with platform 37.0, build tools, and platform tools. Set `JAVA_HOME` and `ANDROID_HOME`. Use a short extraction path on Windows. From the source root run:
 
@@ -51,9 +60,15 @@ Install JDK 21 and the Android SDK with platform 37.0, build tools, and platform
 node --test jam-server/server.test.mjs
 ```
 
-On Windows use `.\gradlew.bat` in place of `./gradlew`. Gradle downloads the pinned toolchain dependencies on first build. The installable output is `app/build/outputs/apk/debug/app-debug.apk`. Its application ID is `org.listenroom.player.debug`, so it installs alongside upstream. This build uses a development signature. Use your own signing configuration and retain its key if you distribute a release and want to provide upgrades.
+On Windows use `.\gradlew.bat` in place of `./gradlew`. Gradle downloads the pinned dependencies on the first build. The APK output is `app/build/outputs/apk/debug/app-debug.apk`.
+
+This APK uses application ID `org.listenroom.player.debug`, version code 1018 and the same development signing key as build 1017. Open the APK on the phone and choose **Update** to keep your playlists and settings. For later updates, keep this source and back up the original signing keystore privately. On this Windows build machine the key is in `%USERPROFILE%\.android\debug.keystore`. Keep the application ID and signing key, and increase the version code for every new build. For example, build the next update with `.\gradlew.bat "-DversionCodeOverride=1019" :app:assembleDebug`. The signing certificate SHA-256 is `35e5e2f57bc0abbb227078c583868db81266f5b90af61cda61372f5df5c98d00`. Only the public fingerprint belongs in distributed source.
 
 For a two-device check, host and join, import a short playlist, start playback and seek. Check the guest’s time, pause, and skip from the host. Send both apps to the background and verify their media sessions continue. Disconnect the guest and seek on the host, then reconnect and check the track and position. End the room and confirm that both devices leave it.
+
+### Verified on 9 December 2026
+
+Build 1018 installed over 1017 on an Android 11 emulator and retained a playlist bookmark. In the ordinary video player, tapping the second of three 12-second test videos played videos 2 and 3 in order. With shuffle enabled on video 3, the player played videos 3, 1 and 2, then stopped. All 156 Android JVM tests and nine room-server tests passed. A mobile-sized browser test joined, added a song, controlled playback, reconnected and respected the host lock.
 
 ### Verified on 6 December 2026
 
@@ -69,11 +84,11 @@ The ordinary NewPipe background-player entry point played a public media.ccc.de 
 
 The backend exposes JSON endpoints under `/rooms`. Creating or joining yields a private bearer token. Authenticated polls return the current track index, playing state and position. Queue metadata is omitted when the client already has the current revision. Mutations run serially in the server’s event loop. Track IDs protect against stale commands after a skip, and request IDs deduplicate retried edits. The backend checks roles on each mutation.
 
-The server uses a monotonic clock, advances automatically across duration boundaries and pauses at the end. Android polls approximately every 650 ms, estimates elapsed time using half the request round trip, and corrects playing drift over 750 ms. Device buffering and network conditions affect convergence. The room server receives track metadata and transport events. Media bytes flow between each device and its chosen streaming service.
+When the host is playing, it reports natural media completion to the server. A track ID and playback generation let the server ignore a late report after a seek or skip. If the host goes offline, the server falls back to its monotonic clock. The room pauses at the end of the queue. Android polls approximately every 650 ms, estimates elapsed time using half the request round trip, and corrects playing drift over 750 ms. Device buffering and network conditions affect convergence. The room server receives track metadata and transport events. Media bytes flow between each device and its chosen streaming service.
 
 ## Source and licensing
 
-The Android base is TeamNewPipe/NewPipe v0.29.3, commit `8e15d04efea1285839c9e1f9fcd0792d8476770b`. The Jam changes are dated 6 December 2026 and distributed under GPL-3.0-or-later. They add the native Jam screen, playback integration, playlist action, independent application ID, room server, tests and this guide. Upstream copyright notices, license text, attribution and third-party notices remain in the source. See [LICENSE](LICENSE), the [upstream project](https://github.com/TeamNewPipe/NewPipe/tree/v0.29.3), the [pinned extractor](https://github.com/TeamNewPipe/NewPipeExtractor/tree/v0.27.1) and the app’s license notices.
+The Android base is TeamNewPipe/NewPipe v0.29.3, commit `8e15d04efea1285839c9e1f9fcd0792d8476770b`. The fork changes dated 6 and 9 December 2026 are distributed under GPL-3.0-or-later. They add the native Jam screen, shared playback, playlist actions, independent application ID, room server, browser controller, tests and this guide. Upstream copyright notices, license text, attribution and third-party notices remain in the source. See [LICENSE](LICENSE), the [upstream project](https://github.com/TeamNewPipe/NewPipe/tree/v0.29.3), the [pinned extractor](https://github.com/TeamNewPipe/NewPipeExtractor/tree/v0.27.1) and the app’s license notices.
 
 The downloadable source bundle also includes upstream source copies for NewPipeExtractor v0.27.1, NoNonsense-FilePicker 5.0.0, Rhino 1.8.1 and Rhino Engine 1.8.1 under `third-party-sources/`. The Gradle files record dependency coordinates and versions.
 

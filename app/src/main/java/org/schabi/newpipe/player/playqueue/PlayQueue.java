@@ -443,8 +443,7 @@ public abstract class PlayQueue implements Serializable {
      * Will emit a {@link ReorderEvent} if shuffled.
      * </p>
      *
-     * @implNote Does nothing if the queue has a size <= 2 (the currently playing video must stay on
-     * top, so shuffling a size-2 list does nothing)
+     * The current video becomes the first item even in a two-video playlist.
      */
     public synchronized void shuffle() {
         // Create a backup if it doesn't already exist
@@ -453,8 +452,7 @@ public abstract class PlayQueue implements Serializable {
         if (backup == null) {
             backup = new ArrayList<>(streams);
         }
-        // Can't shuffle a list that's empty or only has one element
-        if (size() <= 2) {
+        if (size() < 2 || (size() == 2 && getIndex() == 0)) {
             return;
         }
 

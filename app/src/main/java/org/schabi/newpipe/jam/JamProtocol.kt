@@ -121,6 +121,8 @@ internal data class Room(
     val code: String,
     val host: Boolean,
     val guestAdds: Boolean,
+    val shuffled: Boolean,
+    val playbackEpoch: Long,
     val revision: Long,
     val queue: List<Track>,
     val index: Int,
@@ -142,6 +144,7 @@ internal data class Room(
             val queue = if (array == null) requireNotNull(previous).queue else List(array.length()) { Track.read(array.getJSONObject(it)) }
             return Room(
                 json.getString("code"), json.getBoolean("host"), json.getBoolean("guestAdds"),
+                json.optBoolean("shuffled"), json.optLong("playbackEpoch", -1),
                 json.getLong("revision"), queue, json.getInt("index"), json.getBoolean("playing"),
                 json.getLong("position"), reply.observedAt
             )

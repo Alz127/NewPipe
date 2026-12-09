@@ -129,7 +129,12 @@ class JamActivity : AppCompatActivity() {
             if (room.current != null) transport(room)
             if (room.host || room.guestAdds) button(if (JamSession.importing) "Importing…" else "Add track or playlist", enabled = !JamSession.importing) { importDialog() }
             if (room.host) {
-                button(if (room.guestAdds) "Limit adding to host" else "Allow guests to add") {
+                if (room.playbackEpoch >= 0) {
+                    button(if (room.shuffled) "Shuffle on · switch to normal" else "Shuffle upcoming tracks") {
+                        JamSession.command("shuffle", JSONObject().put("enabled", !room.shuffled))
+                    }
+                }
+                button(if (room.guestAdds) "Lock guest controls" else "Allow guest controls") {
                     JamSession.command("guestAdds", JSONObject().put("enabled", !room.guestAdds))
                 }
             }

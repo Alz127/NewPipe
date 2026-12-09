@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { createJamServer } from './server.mjs';
+import { youtubeId, watchDetails } from './song.mjs';
 
 const song = (title, duration = 100) => ({
   title, artist:'Test artist', url:'https://example.org/' + title, service:0,
@@ -27,13 +28,14 @@ async function fixture(t) {
     return value;
   }
   const host = await api('', null, {});
-  assert.match(host.code, /^[A-HJ-NP-Z2-9]{5}$/);
+  assert.match(host.code, /^[A-HJ-NP-Z]{5}$/);
   const path = '/' + host.code;
   const guest = await api(path + '/join', null, {});
   const send = (token, op, args = {}, status = 200) =>
     api(path + '/commands', token, {op, requestId:randomUUID(), ...args}, status);
   const get = (token, query = '') => api(path + query, token);
-  return {host:host.token, guest:guest.token, api, path, send, get, tick:n => { time += n; }};
+  return {host:host.token, guest:guest.token, api, path, send, get, tick:n => { time += n; },
+    origin:'http://127.0.0.1:' + server.address().port};
 }
 
 test('two clients receive ordered metadata, transport, seek, skip and reconnect snapshots', async t => {
@@ -107,4 +109,73 @@ test('ending a Jam invalidates both memberships immediately', async t => {
   await api(path + '/end',host,{});
   await api(path,guest,undefined,404);
   await api(path,host,undefined,404);
+});
+
+for (const shuffled of [false, true]) {
+  test('host media completion advances each entry once, shuffle=' + shuffled, async t => {
+    const {host, guest, send, get, tick} = await fixture(t);
+    const entries = ['A','B','B','C'].map(name => song(name,4));
+    const initial = await send(host,'add',{tracks:entries});
+    const ordered = await send(host,'shuffle',{enabled:shuffled});
+    assert.equal(ordered.queue[0].id,initial.queue[0].id);
+    assert.deepEqual(ordered.queue.map(x=>x.id).sort(),initial.queue.map(x=>x.id).sort());
+    let state = await send(host,'play',{current:ordered.queue[0].id});
+    for (const [i,item] of ordered.queue.entries()) {
+      assert.equal(state.queue[state.index].id,item.id);
+      assert.equal(state.playing,true);
+      const args = {current:item.id, playbackEpoch:state.playbackEpoch};
+      await get(host,'?rendering=' + item.id);
+      tick(1500);
+      state = await send(host,'ended',args);
+      const repeated = await send(host,'ended',args);
+      assert.equal(repeated.revision,state.revision);
+      assert.equal((await get(guest)).index, Math.min(i + 1,entries.length - 1));
+    }
+    assert.equal(state.playing,false);
+  });
+}
+
+test('host actual duration, stale ends after seek, and a disconnected host', async t => {
+  const {host, guest, send, get, tick} = await fixture(t);
+  const {queue} = await send(host,'add',{tracks:[song('A',2),song('B',30)]});
+  const current = queue[0].id;
+  const played = await send(host,'play',{current});
+  await get(host,'?rendering=' + current);
+  tick(2800);
+  assert.equal((await get(guest)).index,0);
+  await send(host,'seek',{current,position:1000});
+  assert.equal((await send(host,'ended',{current,playbackEpoch:played.playbackEpoch})).index,0);
+  await get(host,'?rendering=' + current);
+  tick(4100);
+  const next = await get(guest);
+  assert.equal(next.index,1);
+  assert.equal(next.position,100);
+});
+
+test('mobile controller page, song URL metadata, host lock and shuffle restoration', async t => {
+  const {host, guest, api, path, send, origin} = await fixture(t);
+  for (const [asset,type] of [['/','text/html'],['/controller.js','text/javascript'],['/controller.css','text/css']]) {
+    const response = await fetch(origin + asset);
+    assert.equal(response.status,200);
+    assert.ok(response.headers.get('content-type').startsWith(type));
+    if (asset === '/') assert.match(await response.text(), /Join a room/);
+  }
+  const {token} = await api(path + '/join',null,{controller:true});
+  const {queue} = await send(token,'add',{tracks:['A','B','C','D'].map(x => song(x))});
+  const current = queue[0].id;
+  await send(token,'play',{current});
+  await send(token,'pause',{current});
+  await send(token,'shuffle',{enabled:true},403);
+  await send(guest,'play',{current},403);
+  await send(host,'shuffle',{enabled:true});
+  await send(token,'add',{tracks:[song('E')]});
+  const restored = await send(host,'shuffle',{enabled:false});
+  assert.deepEqual(restored.queue.map(x=>x.title),['A','B','C','D','E']);
+  await send(host,'guestAdds',{enabled:false});
+  for (const op of ['add','play','pause','ended']) await send(token,op,{current},403);
+  const id = 'abcdefghijk';
+  assert.equal(youtubeId('https://youtu.be/' + id),id);
+  assert.equal(youtubeId('https://example.net/' + id),null);
+  assert.deepEqual(watchDetails(JSON.stringify({videoDetails:{videoId:id,title:'A } {',author:'B',lengthSeconds:'37'}}),id),
+    {title:'A } {',artist:'B',duration:37});
 });

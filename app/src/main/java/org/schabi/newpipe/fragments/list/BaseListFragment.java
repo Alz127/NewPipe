@@ -28,6 +28,7 @@ import org.schabi.newpipe.fragments.OnScrollBelowItemsListener;
 import org.schabi.newpipe.info_list.InfoListAdapter;
 import org.schabi.newpipe.info_list.ItemViewMode;
 import org.schabi.newpipe.info_list.dialog.InfoItemDialog;
+import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.OnClickGesture;
 import org.schabi.newpipe.util.StateSaver;
@@ -377,7 +378,12 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
         onItemSelected(selectedItem);
         NavigationHelper.openVideoDetailFragment(requireContext(), getFM(),
                 selectedItem.getServiceId(), selectedItem.getUrl(), selectedItem.getName(),
-                null, false);
+                getPlayQueueStartingAt(selectedItem), false);
+    }
+
+    @Nullable
+    protected PlayQueue getPlayQueueStartingAt(final StreamInfoItem selectedItem) {
+        return null;
     }
 
     protected void onScrollToBottom() {

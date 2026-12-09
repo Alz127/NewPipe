@@ -59,6 +59,21 @@ public class PlayQueueTest {
         }
 
         @Test
+        public void shuffleFromSecondOfTwoKeepsOtherVideoNext() {
+            final PlayQueueItem first = makeItemWithUrl("first");
+            final PlayQueueItem second = makeItemWithUrl("second");
+            final PlayQueue queue = makePlayQueue(1, new ArrayList<>(List.of(first, second)));
+            queue.shuffle();
+            assertEquals(0, queue.getIndex());
+            assertSame(second, queue.getItem());
+            queue.offsetIndex(1);
+            assertSame(first, queue.getItem());
+            queue.unshuffle();
+            assertEquals(0, queue.getIndex());
+            assertSame(first, queue.getItem());
+        }
+
+        @Test
         public void negative() {
             nonEmptyQueue.setIndex(-5);
             assertEquals(0, nonEmptyQueue.getIndex());

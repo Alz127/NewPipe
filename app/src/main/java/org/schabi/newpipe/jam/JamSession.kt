@@ -9,6 +9,8 @@ import android.os.SystemClock
 import android.util.AtomicFile
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.google.android.exoplayer2.Player.REPEAT_MODE_OFF
+import com.google.android.exoplayer2.Player.STATE_ENDED
 import com.google.android.exoplayer2.Player.STATE_READY
 import java.io.File
 import java.io.IOException
@@ -39,6 +41,7 @@ object JamSession {
     private var failures = 0
     private var player: Player? = null
     private var loadedId: String? = null
+    private var reportingEnd = false
     private var startingPlayer = false
     private val pollTask = Runnable { poll() }
     internal var listener: (() -> Unit)? = null
@@ -132,7 +135,9 @@ object JamSession {
 
     private fun poll() {
         if (!hasSession) return
-        val target = roomUrl() + "?revision=" + (room?.revision ?: -1)
+        val state = room
+        val rendering = if (state?.host == true && state.playing && player?.exoPlayer?.isPlaying == true) loadedId else null
+        val target = roomUrl() + "?revision=" + (state?.revision ?: -1) + (rendering?.let { "&rendering=" + it } ?: "")
         val key = token
         request({ JamApi.fetch(target, key) }, {
             accept(Room.read(it, room))
@@ -171,7 +176,7 @@ object JamSession {
                 throw e
             }
         }
-        reconcile()
+        reconcile(previous)
         if (refresh || oldMessage != message) listener?.invoke()
     }
 
@@ -195,7 +200,7 @@ object JamSession {
         listener?.invoke()
     }
 
-    private fun reconcile() {
+    private fun reconcile(previous: Room? = null) {
         val local = player ?: return
         val state = room ?: return
         val track = state.current
@@ -219,16 +224,46 @@ object JamSession {
             return
         }
         val exo = local.exoPlayer ?: return
+        if (exo.repeatMode != REPEAT_MODE_OFF) exo.repeatMode = REPEAT_MODE_OFF
         if (exo.playbackParameters.speed != 1f) exo.setPlaybackSpeed(1f)
         if (exo.skipSilenceEnabled) exo.skipSilenceEnabled = false
-        if (exo.playbackState == STATE_READY && abs(exo.currentPosition - desired) > (if (state.playing) 750 else 150)) {
+        val pastEstimate = state.playing && desired >= track.duration * 1000 && exo.currentPosition >= desired
+        if (!pastEstimate && exo.playbackState == STATE_READY && abs(exo.currentPosition - desired) > (if (state.playing) 750 else 150)) {
             exo.seekTo(desired)
         }
-        // The server resets a finished track to zero when replay is requested.
-        if (exo.playbackState == com.google.android.exoplayer2.Player.STATE_ENDED && state.playing && desired < track.duration * 1000) {
-            exo.seekTo(desired)
+        if (exo.playbackState == STATE_ENDED && local.currentItem?.url == track.url) {
+            val timelineChanged = previous?.current?.id == track.id &&
+                (
+                    previous.playbackEpoch != state.playbackEpoch || previous.playing != state.playing ||
+                        abs(previous.positionNow() - desired) > 750
+                    )
+            if (timelineChanged && desired < exo.currentPosition) {
+                exo.seekTo(desired)
+            } else if (state.playing && state.host && !reportingEnd) {
+                reportTrackEnd(state, track)
+            }
         }
         if (exo.playWhenReady != state.playing) exo.playWhenReady = state.playing
+    }
+
+    private fun reportTrackEnd(state: Room, track: Track) {
+        reportingEnd = true
+        val data = JSONObject().put("requestId", UUID.randomUUID().toString()).put("current", track.id)
+        if (state.playbackEpoch >= 0) {
+            data.put("op", "ended").put("playbackEpoch", state.playbackEpoch)
+        } else {
+            // Earlier servers already advance at an exact end-position seek.
+            data.put("op", "seek").put("position", track.duration * 1000)
+        }
+        val target = roomUrl() + "/commands"
+        val key = token
+        request({ JamApi.fetch(target, key, data) }, {
+            accept(Room.read(it, room))
+            reportingEnd = false
+        }, {
+            // Polls reconcile a racing skip and retry a lost end notification.
+            reportingEnd = false
+        })
     }
 
     @JvmStatic
@@ -312,6 +347,7 @@ object JamSession {
         player = null
         startingPlayer = false
         loadedId = null
+        reportingEnd = false
         failures = 0
         connecting = false
         importing = false
