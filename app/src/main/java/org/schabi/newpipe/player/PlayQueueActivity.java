@@ -3,7 +3,12 @@ package org.schabi.newpipe.player;
 import static org.schabi.newpipe.QueueItemMenuUtil.openPopupMenu;
 import static org.schabi.newpipe.player.helper.PlayerHelper.formatSpeed;
 
+import android.app.AlertDialog;
 import android.content.ComponentName;
+import android.net.Uri;
+import android.text.InputType;
+import android.widget.EditText;
+import android.widget.Toast;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.os.Bundle;
@@ -28,6 +33,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.exoplayer2.PlaybackParameters;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.jam.JamRoomClient;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.schabi.newpipe.databinding.ActivityPlayerQueueControlBinding;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
@@ -60,8 +68,14 @@ public final class PlayQueueActivity extends AppCompatActivity
     private static final int SMOOTH_SCROLL_MAXIMUM_DISTANCE = 80;
 
     private static final int MENU_ID_AUDIO_TRACK = 71;
+    private static final int MENU_ID_JAM = 7201;
 
     private Player player;
+    private JamRoomClient jamClient;
+    private boolean jamUpdating;
+    private boolean jamPublished;
+    private boolean jamStarted;
+    private String jamServerUrl;
 
     private boolean serviceBound;
     private ServiceConnection serviceConnection;
@@ -103,6 +117,8 @@ public final class PlayQueueActivity extends AppCompatActivity
             getSupportActionBar().setTitle(R.string.title_activity_play_queue);
         }
 
+        jamServerUrl = getPreferences(MODE_PRIVATE).getString("jam_url",
+                "https://newpipe-v2.onrender.com");
         serviceConnection = getServiceConnection();
         bind();
     }
@@ -112,6 +128,7 @@ public final class PlayQueueActivity extends AppCompatActivity
         this.menu = m;
         getMenuInflater().inflate(R.menu.menu_play_queue, m);
         getMenuInflater().inflate(R.menu.menu_play_queue_bg, m);
+        m.add(Menu.NONE, MENU_ID_JAM, 25, "Jam room");
         buildAudioTrackMenu();
         onMaybeMuteChanged();
         // to avoid null reference
@@ -136,7 +153,10 @@ public final class PlayQueueActivity extends AppCompatActivity
     @Override
     public boolean onOptionsItemSelected(final MenuItem item) {
         final int itemId = item.getItemId();
-        if (itemId == android.R.id.home) {
+        if (itemId == MENU_ID_JAM) {
+            showJamMenu();
+            return true;
+        } else if (itemId == android.R.id.home) {
             finish();
             return true;
         } else if (itemId == R.id.action_settings) {
@@ -180,8 +200,179 @@ public final class PlayQueueActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        if (jamClient != null) {
+            jamClient.close();
+            jamClient = null;
+        }
         super.onDestroy();
         unbind();
+    }
+
+
+    private void showJamMenu() {
+        final String[] choices = {"Host Jam", "Join Jam", "Share invitation",
+                "Add my queue to Jam", "Next shared song", "Jam server address", "Leave Jam"};
+        new AlertDialog.Builder(this).setTitle("NewPipe Jam")
+                .setItems(choices, (dialog, position) -> {
+                    switch (position) {
+                        case 0: beginJam(null); break;
+                        case 1: promptJoinJam(); break;
+                        case 2: shareJam(); break;
+                        case 3:
+                            if (jamClient != null && player != null) {
+                                jamClient.publishQueue(player.getPlayQueue());
+                            }
+                            break;
+                        case 4:
+                            if (jamClient != null) jamClient.transport("next");
+                            break;
+                        case 5: promptServerUrl(); break;
+                        case 6:
+                            if (jamClient != null) jamClient.close();
+                            jamClient = null;
+                            jamStarted = false;
+                            jamPublished = false;
+                            Toast.makeText(this, "Left Jam", Toast.LENGTH_SHORT).show();
+                            break;
+                        default: break;
+                    }
+                }).show();
+    }
+
+    private void promptServerUrl() {
+        final EditText entry = new EditText(this);
+        entry.setSingleLine(true);
+        entry.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_URI);
+        entry.setText(jamServerUrl);
+        new AlertDialog.Builder(this).setTitle("Your JamServer HTTPS URL")
+                .setView(entry)
+                .setPositiveButton("Save", (d, button) -> {
+                    final String url = entry.getText().toString().trim().replaceAll("/+$", "");
+                    final Uri parsed = Uri.parse(url);
+                    if (!"https".equals(parsed.getScheme()) || parsed.getHost() == null) {
+                        Toast.makeText(this, "Use your server's HTTPS address",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    jamServerUrl = url;
+                    getPreferences(MODE_PRIVATE).edit().putString("jam_url", url).apply();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void promptJoinJam() {
+        final EditText entry = new EditText(this);
+        entry.setSingleLine(true);
+        entry.setHint("ABCDE or invitation URL");
+        new AlertDialog.Builder(this).setTitle("Join Jam")
+                .setView(entry).setPositiveButton("Join", (d, button) -> {
+                    String code = entry.getText().toString().trim().toUpperCase();
+                    if (code.contains("/JOIN/")) {
+                        code = code.substring(code.lastIndexOf("/JOIN/") + 6);
+                    }
+                    if (!code.matches("[A-HJ-NP-Z2-9]{5}")) {
+                        Toast.makeText(this, "Invalid five-letter room code",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    beginJam(code);
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void beginJam(@Nullable final String joinCode) {
+        if (jamClient != null) jamClient.close();
+        jamPublished = false;
+        jamStarted = false;
+        jamClient = new JamRoomClient(jamServerUrl, new JamRoomClient.Listener() {
+            @Override public void onSnapshot(final JSONObject state) {
+                if (!isFinishing()) syncJamState(state);
+            }
+
+            @Override public void onError(final String message) {
+                Toast.makeText(PlayQueueActivity.this, "Jam: " + message,
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+        if (joinCode == null) jamClient.host();
+        else jamClient.join(joinCode);
+    }
+
+    private void shareJam() {
+        if (jamClient == null || jamClient.getCode() == null) {
+            Toast.makeText(this, "Host or join a Jam first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String invitation = jamServerUrl + "/join/" + jamClient.getCode();
+        final Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(Intent.EXTRA_TEXT, invitation);
+        startActivity(Intent.createChooser(share, "Share Jam"));
+    }
+
+    /**
+     * Apply the canonical server queue, preserving existing stream objects when URLs match.
+     * The guard prevents incoming server operations being echoed back as client commands.
+     */
+    private void syncJamState(final JSONObject state) {
+        if (jamClient == null || player == null || player.getPlayQueue() == null) return;
+        final PlayQueue local = player.getPlayQueue();
+        final JSONArray remote = state.optJSONArray("queue");
+        if (remote == null) return;
+        if (jamClient.isHost() && !jamPublished) {
+            jamPublished = true;
+            if (!local.isEmpty()) jamClient.publishQueue(local);
+            return;
+        }
+        if (jamClient.isHost() && !jamStarted && remote.length() > 0) {
+            jamStarted = true;
+            if (local.getIndex() > 0 && local.getIndex() < remote.length()) {
+                jamClient.select(local.getIndex());
+            } else {
+                jamClient.transport("play");
+            }
+        }
+        if (remote.length() == 0) return;
+        jamUpdating = true;
+        try {
+            for (int i = 0; i < remote.length(); i++) {
+                final JSONObject song = remote.optJSONObject(i);
+                if (song == null) continue;
+                final String url = song.optString("url");
+                if (i < local.size() && url.equals(local.getItem(i).getUrl())) continue;
+                int existing = -1;
+                for (int j = i + 1; j < local.size(); j++) {
+                    if (url.equals(local.getItem(j).getUrl())) {
+                        existing = j;
+                        break;
+                    }
+                }
+                if (existing >= 0) {
+                    local.move(existing, i);
+                } else {
+                    final PlayQueueItem added = PlayQueueItem.fromJam(
+                            song.optString("title"), url, song.optString("artist"),
+                            song.optInt("service", 0), song.optLong("duration", 0),
+                            song.optString("type", "VIDEO_STREAM"));
+                    local.append(List.of(added));
+                    local.move(local.size() - 1, i);
+                }
+            }
+            for (int i = local.size() - 1; i >= remote.length(); i--) {
+                local.remove(i);
+            }
+            final int selected = state.optInt("index", -1);
+            if (selected >= 0 && selected < local.size()
+                    && selected != local.getIndex()) {
+                player.selectQueueItem(local.getItem(selected));
+            }
+            // The server owns the shared transport state.
+            if (selected >= 0 && selected < local.size()) {
+                final boolean shouldPlay = state.optBoolean("playing", false);
+                if (player.getPlayWhenReady() != shouldPlay) player.playPause();
+            }
+        } finally {
+            jamUpdating = false;
+        }
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -313,6 +504,9 @@ public final class PlayQueueActivity extends AppCompatActivity
             public void onMove(final int sourceIndex, final int targetIndex) {
                 if (player != null) {
                     player.getPlayQueue().move(sourceIndex, targetIndex);
+                    if (!jamUpdating && jamClient != null) {
+                        jamClient.move(sourceIndex, targetIndex);
+                    }
                 }
             }
 
@@ -331,6 +525,9 @@ public final class PlayQueueActivity extends AppCompatActivity
             public void selected(final PlayQueueItem item, final View view) {
                 if (player != null) {
                     player.selectQueueItem(item);
+                    if (!jamUpdating && jamClient != null) {
+                        jamClient.select(player.getPlayQueue().indexOf(item));
+                    }
                 }
             }
 
@@ -338,7 +535,12 @@ public final class PlayQueueActivity extends AppCompatActivity
             public void held(final PlayQueueItem item, final View view) {
                 if (player != null && player.getPlayQueue().indexOf(item) != -1) {
                     openPopupMenu(player.getPlayQueue(), item, view, false,
-                            getSupportFragmentManager(), PlayQueueActivity.this);
+                            getSupportFragmentManager(), PlayQueueActivity.this,
+                            index -> {
+                                if (jamClient != null && !jamUpdating) {
+                                    jamClient.playNext(index);
+                                }
+                            });
                 }
             }
 
@@ -448,13 +650,20 @@ public final class PlayQueueActivity extends AppCompatActivity
         } else if (view.getId() == queueControlBinding.controlFastRewind.getId()) {
             player.fastRewind();
         } else if (view.getId() == queueControlBinding.controlPlayPause.getId()) {
+            final boolean wasPlaying = player.isPlaying();
             player.playPause();
+            if (!jamUpdating && jamClient != null) {
+                jamClient.transport(wasPlaying ? "pause" : "play");
+            }
         } else if (view.getId() == queueControlBinding.controlFastForward.getId()) {
             player.fastForward();
         } else if (view.getId() == queueControlBinding.controlForward.getId()) {
             player.playNext();
+            if (!jamUpdating && jamClient != null) jamClient.transport("next");
         } else if (view.getId() == queueControlBinding.controlShuffle.getId()) {
+            final boolean shouldShuffle = !player.getPlayQueue().isShuffled();
             player.toggleShuffleModeEnabled();
+            if (!jamUpdating && jamClient != null) jamClient.shuffle(shouldShuffle);
         } else if (view.getId() == queueControlBinding.metadata.getId()) {
             scrollToSelected();
         } else if (view.getId() == queueControlBinding.liveSync.getId()) {
