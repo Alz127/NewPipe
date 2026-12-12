@@ -95,7 +95,7 @@ object JamSession {
         }
     }
 
-    internal fun connect(server: String, join: String?, nearbyKey: String? = null) {
+    internal fun connect(server: String, join: String?, nearbyKey: String? = null, onHost: () -> Unit = {}) {
         if (hasSession || connecting) return
         val base = runCatching { JamApi.endpoint(server) }.getOrElse {
             report(it)
@@ -115,6 +115,7 @@ object JamSession {
             save()
             connecting = false
             accept(initial)
+            if (initial.host) onHost()
             schedule()
         }, {
             connecting = false
@@ -290,7 +291,7 @@ object JamSession {
         return true
     }
 
-    internal fun command(op: String, args: JSONObject = JSONObject()) {
+    internal fun command(op: String, args: JSONObject = JSONObject(), done: () -> Unit = {}) {
         val state = room ?: return
         val data = args.put("op", op).put("requestId", UUID.randomUUID().toString())
             .put("current", state.current?.id)
@@ -303,7 +304,29 @@ object JamSession {
                 if (e is ApiError) throw e
                 JamApi.fetch(target, key, data)
             }
-        }, { accept(Room.read(it, room)) }, { report(it) })
+        }, {
+            accept(Room.read(it, room))
+            done()
+        }, { report(it) })
+    }
+
+    internal val muted get() = player?.isMuted == true
+    internal fun toggleMute() {
+        player?.takeIf { it.exoPlayer != null }?.toggleMute()
+    }
+
+    internal fun startFromVideo(queue: PlayQueue, position: Long, playing: Boolean) {
+        val tracks = queue.streams.drop(queue.index).take(250).map(Track::from)
+            .takeWhile { it.duration in 1..604800 }
+        if (tracks.isEmpty()) {
+            report(IllegalArgumentException("Jam needs an on-demand video with a known duration."))
+            return
+        }
+        command("add", JSONObject().put("tracks", JSONArray(tracks.map { it.json() }))) {
+            command("seek", JSONObject().put("position", position.coerceIn(0L, tracks.first().duration * 1000 - 1))) {
+                if (playing) command("play")
+            }
+        }
     }
 
     internal fun importUrl(url: String) {

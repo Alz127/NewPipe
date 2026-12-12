@@ -22,9 +22,23 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.android.exoplayer2.ui.PlayerView
 import java.util.Locale
 import org.json.JSONObject
-import org.schabi.newpipe.util.ThemeHelper
+import org.schabi.newpipe.R
 
 class JamActivity : AppCompatActivity() {
+    companion object {
+        @JvmStatic
+        fun forVideo(context: Context, queue: org.schabi.newpipe.player.playqueue.PlayQueue, position: Long, playing: Boolean): Intent {
+            val key = org.schabi.newpipe.util.SerializedCache.getInstance().put(queue, org.schabi.newpipe.player.playqueue.PlayQueue::class.java)
+            return Intent(context, JamActivity::class.java).putExtra("videoQueue", key).putExtra("position", position).putExtra("playing", playing)
+        }
+    }
+    private val mint = android.graphics.Color.rgb(95, 239, 166)
+    private val ink = android.graphics.Color.rgb(17, 23, 23)
+    private fun dp(size: Int) = (size * resources.displayMetrics.density).toInt()
+    private fun pill(color: Int) = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = dp(26).toFloat()
+        setColor(color)
+    }
     private lateinit var column: LinearLayout
     private lateinit var scroll: ScrollView
     private var seek: SeekBar? = null
@@ -59,7 +73,6 @@ class JamActivity : AppCompatActivity() {
     private var codeDraft = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        ThemeHelper.setTheme(this)
         super.onCreate(savedInstanceState)
         title = "Jam"
         serverDraft = savedInstanceState?.getString("server") ?: prefs.getString("url", "http://127.0.0.1:8787").orEmpty()
@@ -73,7 +86,12 @@ class JamActivity : AppCompatActivity() {
             setPadding(inset, inset, inset, inset)
         }
         scroll.addView(column)
+        scroll.background = pill(ink)
         setContentView(scroll)
+        window.setGravity(android.view.Gravity.BOTTOM)
+        window.setLayout(-1, (resources.displayMetrics.heightPixels * 0.85).toInt())
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.setDimAmount(0.48f)
     }
 
     override fun onStart() {
@@ -159,6 +177,9 @@ class JamActivity : AppCompatActivity() {
 
     private fun label(value: String, size: Float = 16f) = TextView(this).also {
         it.text = value
+        it.setTextColor(if (size >= 20) -1 else 0xffcedbd4.toInt())
+        if (size >= 20) it.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        it.setPadding(0, dp(6), 0, dp(4))
         it.textSize = size
         column.addView(it)
     }
@@ -166,9 +187,16 @@ class JamActivity : AppCompatActivity() {
     private fun button(value: String, parent: LinearLayout = column, enabled: Boolean = true, action: () -> Unit) = Button(this).also {
         it.text = value
         it.isAllCaps = false
+        it.backgroundTintList = null
+        val primary = value in listOf("Play", "Pause", "Start a Jam", "Host a Jam")
+        it.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff), pill(if (primary) mint else 0xff273731.toInt()), null)
+        it.setTextColor(if (primary) ink else -1)
+        it.alpha = if (enabled) 1f else 0.45f
         it.isEnabled = enabled
         it.setOnClickListener { action() }
-        if (parent === column) parent.addView(it) else parent.addView(it, LinearLayout.LayoutParams(0, -2, 1f))
+        val params = if (parent === column) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, dp(56), 1f)
+        params.setMargins(dp(2), dp(4), dp(2), dp(4))
+        parent.addView(it, params)
     }
 
     private fun row() = LinearLayout(this).also { column.addView(it) }
@@ -195,6 +223,14 @@ class JamActivity : AppCompatActivity() {
                 "Guest"
             }
             label(role + " · " + if (room.guestAdds) "Everyone can add tracks" else "Only the host can add tracks")
+            if (room.current != null && !JamSession.controllerOnly) {
+                video = PlayerView(this).apply {
+                    useController = false
+                    player = JamSession.videoPlayer
+                    column.addView(this, LinearLayout.LayoutParams(-1, (resources.displayMetrics.widthPixels * 0.53).toInt()))
+                }
+            }
+            if (room.current != null) transport(room)
             button("Share Jam link") {
                 startActivity(
                     Intent.createChooser(
@@ -207,14 +243,6 @@ class JamActivity : AppCompatActivity() {
             if (room.host) {
                 button(if (JamSession.sharingNearby) "Stop nearby sharing" else "Make Jam discoverable") { radio("share") }
             }
-            if (room.current != null && !JamSession.controllerOnly) {
-                video = PlayerView(this).apply {
-                    useController = false
-                    player = JamSession.videoPlayer
-                    column.addView(this, LinearLayout.LayoutParams(-1, (resources.displayMetrics.widthPixels * 0.53).toInt()))
-                }
-            }
-            if (room.current != null) transport(room)
             if (room.host || room.guestAdds) button(if (JamSession.importing) "Importing…" else "Add track or playlist", enabled = !JamSession.importing) { importDialog() }
             if (room.host) {
                 if (room.playbackEpoch >= 0) {
@@ -257,6 +285,8 @@ class JamActivity : AppCompatActivity() {
             tag = "server"
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setTextColor(-1)
+            setHintTextColor(0xffa3b7ab.toInt())
             setText(serverDraft)
             contentDescription = "Room server"
         }
@@ -265,12 +295,19 @@ class JamActivity : AppCompatActivity() {
         fun connect(code: String?) {
             val address = server.text.toString().trim()
             prefs.edit().putString("url", address).apply()
-            JamSession.connect(address, code)
+            val queue = intent.getStringExtra("videoQueue")?.let {
+                org.schabi.newpipe.util.SerializedCache.getInstance().get(it, org.schabi.newpipe.player.playqueue.PlayQueue::class.java)
+            }
+            JamSession.connect(address, code, onHost = {
+                if (queue != null) JamSession.startFromVideo(queue, intent.getLongExtra("position", 0), intent.getBooleanExtra("playing", true))
+            })
         }
-        button("Host a Jam", enabled = enabled) { connect(null) }
+        button(if (intent.hasExtra("videoQueue")) "Start a Jam" else "Host a Jam", enabled = enabled) { connect(null) }
         val code = EditText(this).apply {
             tag = "code"
             setSingleLine()
+            setTextColor(-1)
+            setHintTextColor(0xffa3b7ab.toInt())
             hint = "Five-character room code"
             filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(5))
             setText(codeDraft)
@@ -298,6 +335,8 @@ class JamActivity : AppCompatActivity() {
         elapsed = label(time(room.positionNow() / 1000) + " / " + time(track.duration))
         seek = SeekBar(this).also { bar ->
             bar.contentDescription = "Playback position"
+            bar.progressTintList = android.content.res.ColorStateList.valueOf(mint)
+            bar.thumbTintList = android.content.res.ColorStateList.valueOf(mint)
             bar.max = track.duration.toInt()
             bar.progress = (room.positionNow() / 1000).toInt()
             bar.isEnabled = room.host
@@ -315,16 +354,42 @@ class JamActivity : AppCompatActivity() {
             })
             column.addView(bar)
         }
+        val actions = row().apply { gravity = android.view.Gravity.CENTER }
+        fun control(name: String, icon: Int, primary: Boolean = false, available: Boolean = true, action: () -> Unit) {
+            val size = dp(if (primary) 60 else 48)
+            val view = android.widget.ImageButton(this).apply {
+                contentDescription = name
+                setImageResource(icon)
+                setColorFilter(if (primary) ink else mint)
+                background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff), pill(if (primary) mint else ink), null)
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                isEnabled = available
+                alpha = if (available) 1f else 0.35f
+                setOnClickListener { action() }
+            }
+            actions.addView(view, LinearLayout.LayoutParams(size, size))
+        }
         if (room.host || (JamSession.controllerOnly && room.guestAdds)) {
-            val actions = row()
-            button("Previous", actions, room.index > 0) { JamSession.command("previous") }
-            button(if (room.playing) "Pause" else "Play", actions) { JamSession.command(if (room.playing) "pause" else "play") }
-            button("Next", actions, room.index + 1 < room.queue.size) { JamSession.command("next") }
+            control("Previous", R.drawable.ic_previous, available = room.index > 0) { JamSession.command("previous") }
+            control(if (room.playing) "Pause" else "Play", if (room.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, true) { JamSession.command(if (room.playing) "pause" else "play") }
+            control("Next", R.drawable.ic_next, available = room.index + 1 < room.queue.size) { JamSession.command("next") }
+            if (room.host) {
+                control("Stop", R.drawable.ic_jam_stop) {
+                    JamSession.command("pause") {
+                        if (JamSession.room?.current?.id == track.id) JamSession.command("seek", JSONObject().put("position", 0))
+                    }
+                }
+            }
         } else {
             label(if (room.playing) "Playing with host" else "Paused by host")
         }
+        if (!JamSession.controllerOnly) {
+            control(if (JamSession.muted) "Unmute this phone" else "Mute this phone", if (JamSession.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up) {
+                JamSession.toggleMute()
+                render()
+            }
+        }
     }
-
     private fun importDialog() {
         val link = EditText(this).apply {
             hint = "Track or playlist URL"

@@ -101,6 +101,7 @@ import org.schabi.newpipe.player.event.PlayerServiceExtendedEventListener;
 import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.player.helper.PlayerHolder;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
+import org.schabi.newpipe.jam.JamActivity;
 import org.schabi.newpipe.player.playqueue.PlayQueueItem;
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
 import org.schabi.newpipe.player.ui.MainPlayerUi;
@@ -484,6 +485,14 @@ public final class VideoDetailFragment
             openVideoPlayerAutoFullscreen();
         });
 
+        binding.detailControlsJam.setOnClickListener(makeOnClickListener(info -> {
+            final PlayQueue queue = setupPlayQueueForIntent(false);
+            final boolean current = isPlayerAvailable() && player.getCurrentItem() != null
+                    && info.getUrl().equals(player.getCurrentItem().getUrl());
+            startActivity(JamActivity.forVideo(requireContext(), queue,
+                    current ? player.getExoPlayer().getCurrentPosition() : 0,
+                    !current || player.getPlayWhenReady()));
+        }));
         binding.detailControlsBackground.setOnClickListener(v -> openBackgroundPlayer(false));
         binding.detailControlsPopup.setOnClickListener(v -> openPopupPlayer(false));
         binding.detailControlsPlaylistAppend.setOnClickListener(makeOnClickListener(info -> {

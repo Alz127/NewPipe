@@ -1,6 +1,6 @@
 # Listen Room
 
-Listen Room is an unofficial native Android fork of NewPipe v0.29.3. Open the navigation drawer and choose **Jam**. The host and guests who join by invitation stream the video through NewPipe’s extractor and foreground player. A small Node server shares the queue and playback clock. Everyone in a room needs the same server address and access to the tracks.
+Listen Room is an unofficial native Android fork of NewPipe v0.29.3. Open a video and tap **Jam** beside the video actions. Tap **Start a Jam** to share the current video and queued tracks. Tap **Jam** again to reopen the room controls. The host and guests who join by invitation stream the video through NewPipe’s extractor and foreground player. A small Node server shares the queue and playback clock. Everyone in a room needs the same server address and access to the tracks.
 
 ## Try it over USB
 
