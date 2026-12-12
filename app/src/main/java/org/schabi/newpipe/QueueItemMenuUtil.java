@@ -36,7 +36,14 @@ public final class QueueItemMenuUtil {
 
     /**
      * Optional observer to synchronize Play Next with a shared Jam queue.
-     * The callback receives the source index before the local move.
+     *
+     * @param playQueue source queue
+     * @param item item selected
+     * @param view anchor for popup
+     * @param hideDetails hides details when requested
+     * @param fragmentManager fragment manager
+     * @param context current UI context
+     * @param onPlayNext notified before the local move, with the source index
      */
     public static void openPopupMenu(final PlayQueue playQueue,
                                      final PlayQueueItem item,
