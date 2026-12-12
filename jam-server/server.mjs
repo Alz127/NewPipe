@@ -75,9 +75,9 @@ function advance(room, now) {
   }
 }
 
-function member(room, host, controller = false) {
+function member(room, host, controller = false, nearby = false) {
   const token = randomBytes(24).toString('base64url');
-  room.members.set(token, {host, controller, recent:new Set(), lastLookup:-Infinity});
+  room.members.set(token, {host, controller, nearby, recent:new Set(), lastLookup:-Infinity});
   return token;
 }
 
@@ -86,7 +86,8 @@ function command(room, user, body, now) {
   requireValue(typeof requestId === 'string' && /^[a-zA-Z0-9-]{8,64}$/.test(requestId),
     400, 'Missing request ID');
   if (user.recent.has(requestId)) return;
-  const guestAction = op === 'add' || (user.controller && (op === 'play' || op === 'pause'));
+  const guestAction = op === 'add' || (user.controller && (op === 'play' || op === 'pause'))
+    || (user.nearby && (op === 'next' || op === 'previous'));
   requireValue(user.host || (room.guestAdds && guestAction), 403, 'The host has locked this control');
   const current = room.queue[room.index];
   if (op === 'add') {
@@ -206,7 +207,8 @@ export function createJamServer({clock = () => Math.floor(performance.now()), re
     };
     try {
       const url = new URL(req.url, 'http://localhost');
-      const asset = assets.get(url.pathname);
+      const invitation = /^\/join\/[A-HJ-NP-Z2-9]{5}$/.test(url.pathname);
+      const asset = assets.get(invitation ? '/' : url.pathname);
       if (asset && (req.method === 'GET' || req.method === 'HEAD')) {
         res.writeHead(200, {
           'content-type':asset.mime + '; charset=utf-8', 'content-length':asset.data.length,
@@ -230,7 +232,7 @@ export function createJamServer({clock = () => Math.floor(performance.now()), re
         do { code = Array.from({length:5}, () => alphabet[randomInt(alphabet.length)]).join(''); }
         while (rooms.has(code));
         room = {queue:[], index:-1, offset:0, anchor:now, playing:false, guestAdds:true,
-          playbackEpoch:0, holdUntil:0, shuffled:false, nextOrdinal:0,
+          playbackEpoch:0, holdUntil:0, shuffled:false, nextOrdinal:0, nearbyKey:randomBytes(24).toString('base64url'),
           members:new Map(), revision:1, touched:now};
         rooms.set(code, room);
         token = member(room, true);
@@ -240,7 +242,10 @@ export function createJamServer({clock = () => Math.floor(performance.now()), re
         requireValue(room, 404, 'Room ended or expired');
         if (action === 'join' && req.method === 'POST') {
           requireValue(room.members.size < 64, 409, 'Room is full');
-          token = member(room, false, body.controller === true);
+          const nearby = body.nearby === true;
+          if (nearby) requireValue(body.controller === true && body.nearbyKey === room.nearbyKey,
+            403, 'Scan the host again to join as a nearby controller');
+          token = member(room, false, body.controller === true, nearby);
         } else {
           token = (req.headers.authorization || '').replace(/^Bearer /, '');
           const user = room.members.get(token);
@@ -277,6 +282,7 @@ export function createJamServer({clock = () => Math.floor(performance.now()), re
         revision:room.revision, playbackEpoch:room.playbackEpoch, shuffled:room.shuffled,
         index:room.index, playing:room.playing,
         position:Math.min(position(room, now), (room.queue[room.index]?.duration || 0) * 1000)};
+      if (snapshot.host) snapshot.nearbyKey = room.nearbyKey;
       if (url.searchParams.get('revision') !== String(room.revision)) snapshot.queue = room.queue;
       if (!match[1] || action === 'join') snapshot.token = token;
       send(200, snapshot);

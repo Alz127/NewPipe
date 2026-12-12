@@ -273,6 +273,17 @@ byId('add-dialog').addEventListener('cancel', e => {
 });
 setInterval(() => { if (!document.hidden) updateClock(); }, 500);
 member = savedMember();
+const invitationCode = /^\/join\/([A-HJ-NP-Z2-9]{5})$/.exec(location.pathname)?.[1];
+if (invitationCode) {
+  if (member?.code !== invitationCode) member = null;
+  byId('code').value = invitationCode;
+  byId('invite').hidden = false;
+  const invite = location.origin + '/join/' + invitationCode;
+  const appUrl = 'listenroom://join?invite=' + encodeURIComponent(invite);
+  byId('listen').href = appUrl;
+  document.querySelector('#lobby .intro').textContent = 'Open the Android app to watch with the host, or join here as a remote control.';
+  if (/Android/i.test(navigator.userAgent)) location.assign(appUrl);
+}
 if (member) {
   byId('join-status').textContent = 'Reconnecting to room ' + member.code + '…';
   poll(member);

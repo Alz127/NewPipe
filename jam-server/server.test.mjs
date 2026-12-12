@@ -111,6 +111,28 @@ test('ending a Jam invalidates both memberships immediately', async t => {
   await api(path,host,undefined,404);
 });
 
+test('invitation opens the join page and nearby controllers can skip when unlocked', async t => {
+  const {host, api, path, send, origin} = await fixture(t);
+  const page = await fetch(origin + '/join' + path);
+  assert.equal(page.status,200);
+  assert.match(await page.text(), /Open Jam in Listen Room/);
+  await api(path + '/join',null,{controller:true,nearby:true},403);
+  const {nearbyKey} = await api(path,host);
+  const grant = await api(path + '/join',null,{controller:true,nearby:true,nearbyKey});
+  assert.equal(grant.nearbyKey, undefined);
+  const nearby = grant.token;
+  const viewer = (await api(path + '/join',null,{})).token;
+  const {queue} = await send(host,'add',{tracks:[song('A'), song('B')]});
+  const current = queue[0].id;
+  await send(viewer,'next',{current},403);
+  await send(nearby,'play',{current});
+  assert.equal((await send(nearby,'next',{current})).index,1);
+  await send(nearby,'previous',{current:queue[1].id});
+  await send(nearby,'seek',{current,position:0},403);
+  await send(host,'guestAdds',{enabled:false});
+  await send(nearby,'pause',{current},403);
+});
+
 for (const shuffled of [false, true]) {
   test('host media completion advances each entry once, shuffle=' + shuffled, async t => {
     const {host, guest, send, get, tick} = await fixture(t);

@@ -53,6 +53,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.extractor.stream.StreamSegment;
 import org.schabi.newpipe.fragments.OnScrollBelowItemsListener;
 import org.schabi.newpipe.fragments.detail.VideoDetailFragment;
+import org.schabi.newpipe.jam.JamSession;
 import org.schabi.newpipe.info_list.StreamSegmentAdapter;
 import org.schabi.newpipe.info_list.StreamSegmentItem;
 import org.schabi.newpipe.ktx.AnimationType;
@@ -242,7 +243,8 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
 
         // Make sure video and text tracks are enabled if the user is in the app, in the case user
         // switched from background player to main player
-        player.useVideoAndSubtitles(fragmentIsVisible);
+        player.useVideoAndSubtitles(JamSession.owns(player)
+                ? JamSession.isVideoVisible() : fragmentIsVisible);
     }
 
     @Override
@@ -342,6 +344,9 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     @Override
     public void onBroadcastReceived(final Intent intent) {
         super.onBroadcastReceived(intent);
+        if (JamSession.owns(player)) {
+            return;
+        }
         if (Intent.ACTION_CONFIGURATION_CHANGED.equals(intent.getAction())) {
             // Close it because when changing orientation from portrait
             // (in fullscreen mode) the size of queue layout can be larger than the screen size

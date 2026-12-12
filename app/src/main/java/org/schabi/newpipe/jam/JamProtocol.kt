@@ -54,7 +54,7 @@ internal data class Track(
             item.streamType
         )
 
-        fun resolve(url: String): List<Track> {
+        fun resolve(url: String, limit: Int): List<Track> {
             val service = NewPipe.getServiceByUrl(url)
             val id = service.serviceId
             if (service.getLinkTypeByUrl(url) == LinkType.STREAM) {
@@ -65,9 +65,8 @@ internal data class Track(
             val info = ExtractorHelper.getPlaylistInfo(id, url, false).blockingGet()
             val items = info.relatedItems.toMutableList()
             var page = info.nextPage
-            var pages = 1
             while (Page.isValid(page)) {
-                require(++pages <= 100 && items.size < 250) { "Playlist exceeds import limit" }
+                require(items.size < limit) { "Playlist exceeds the remaining queue capacity" }
                 val more = ExtractorHelper.getMorePlaylistItems(id, url, page).blockingGet()
                 items.addAll(more.items)
                 page = more.nextPage
@@ -123,6 +122,7 @@ internal data class Room(
     val guestAdds: Boolean,
     val shuffled: Boolean,
     val playbackEpoch: Long,
+    val nearbyKey: String,
     val revision: Long,
     val queue: List<Track>,
     val index: Int,
@@ -145,6 +145,7 @@ internal data class Room(
             return Room(
                 json.getString("code"), json.getBoolean("host"), json.getBoolean("guestAdds"),
                 json.optBoolean("shuffled"), json.optLong("playbackEpoch", -1),
+                json.optString("nearbyKey"),
                 json.getLong("revision"), queue, json.getInt("index"), json.getBoolean("playing"),
                 json.getLong("position"), reply.observedAt
             )

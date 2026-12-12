@@ -37,6 +37,19 @@ object JamSession {
     private var token = ""
     private var code = ""
     private var endpoint = ""
+    internal var controllerOnly = false
+        private set
+    internal val invite get() = room?.let { JamInvite(endpoint, it.code) }
+    internal val videoPlayer get() = if (controllerOnly) null else player?.exoPlayer
+
+    @get:JvmStatic
+    var isVideoVisible = false
+        internal set(visible) {
+            field = visible
+            player?.let { if (it.exoPlayer != null && it.isAudioOnly == visible) it.useVideoAndSubtitles(visible) }
+        }
+    private var advertiser: JamAdvertiser? = null
+    internal val sharingNearby get() = advertiser != null
     private var generation = 0
     private var failures = 0
     private var player: Player? = null
@@ -63,6 +76,7 @@ object JamSession {
         endpoint = saved.getString("endpoint")
         token = saved.getString("token")
         code = saved.getString("code")
+        controllerOnly = saved.optBoolean("controllerOnly")
         message = "Reconnecting to " + code
         poll()
     }
@@ -72,6 +86,7 @@ object JamSession {
         val stream = file.startWrite()
         try {
             val record = JSONObject().put("endpoint", endpoint).put("token", token).put("code", code)
+                .put("controllerOnly", controllerOnly)
             stream.write(record.toString().toByteArray(Charsets.UTF_8))
             file.finishWrite(stream)
         } catch (e: IOException) {
@@ -80,7 +95,7 @@ object JamSession {
         }
     }
 
-    internal fun connect(server: String, join: String?) {
+    internal fun connect(server: String, join: String?, nearbyKey: String? = null) {
         if (hasSession || connecting) return
         val base = runCatching { JamApi.endpoint(server) }.getOrElse {
             report(it)
@@ -90,11 +105,13 @@ object JamSession {
         message = "Connecting…"
         listener?.invoke()
         val path = if (join == null) "/rooms" else "/rooms/" + join + "/join"
-        request({ JamApi.fetch(base + path, body = JSONObject()) }, { reply ->
+        val body = if (nearbyKey == null) JSONObject() else JSONObject().put("controller", true).put("nearby", true).put("nearbyKey", nearbyKey)
+        request({ JamApi.fetch(base + path, body = body) }, { reply ->
             val initial = Room.read(reply, null)
             endpoint = base
             code = initial.code
             token = reply.json.getString("token")
+            controllerOnly = nearbyKey != null
             save()
             connecting = false
             accept(initial)
@@ -165,7 +182,7 @@ object JamSession {
         failures = 0
         val oldMessage = message
         message = ""
-        if (player == null && !startingPlayer) {
+        if (!controllerOnly && player == null && !startingPlayer) {
             startingPlayer = true
             try {
                 val intent = Intent(app, PlayerService::class.java).setAction(START)
@@ -182,7 +199,7 @@ object JamSession {
 
     @JvmStatic
     fun attach(value: Player) {
-        if (!hasSession) return
+        if (!hasSession || controllerOnly) return
         player = value
         startingPlayer = false
         reconcile()
@@ -214,7 +231,7 @@ object JamSession {
             val queue = SinglePlayQueue(track.item())
             queue.setRecovery(0, desired)
             val intent = NavigationHelper.getPlayerIntent(app, PlayerService::class.java, queue, PlayerIntentType.AllOthers)
-                .putExtra(Player.PLAYER_TYPE, PlayerType.AUDIO)
+                .putExtra(Player.PLAYER_TYPE, PlayerType.MAIN)
                 .putExtra(Player.PLAY_WHEN_READY, state.playing)
                 .putExtra(Player.RESUME_PLAYBACK, false)
             val previous = local.playerType
@@ -295,7 +312,7 @@ object JamSession {
         importing = true
         listener?.invoke()
         extractor.execute {
-            val result = runCatching { Track.resolve(url.trim()) }
+            val result = runCatching { PlaylistLinks.resolve(url, 250) }
             main.post {
                 if (owner == generation) {
                     importing = false
@@ -314,7 +331,7 @@ object JamSession {
         addTracks(queue.streams.map(Track::from))
     }
 
-    private fun addTracks(tracks: List<Track>) {
+    internal fun addTracks(tracks: List<Track>) {
         if (tracks.isEmpty() || tracks.size + (room?.queue?.size ?: 0) > 250) {
             report(IllegalArgumentException("Choose 1–250 tracks within the remaining room capacity"))
             return
@@ -338,7 +355,35 @@ object JamSession {
         listener?.invoke()
     }
 
+    internal fun shareNearby() {
+        val target = invite ?: return
+        if (room?.host != true) return
+        if (advertiser != null) {
+            advertiser?.stop()
+            advertiser = null
+            listener?.invoke()
+            return
+        }
+        val radio = JamAdvertiser(app)
+        advertiser = radio
+        runCatching {
+            val key = requireNotNull(room?.nearbyKey?.takeIf { it.isNotEmpty() }) { "Update the Jam server to enable nearby sharing." }
+            radio.start(target, key) { running, detail ->
+                if (!running) advertiser = null
+                Toast.makeText(app, detail, Toast.LENGTH_SHORT).show()
+                listener?.invoke()
+            }
+        }.onFailure {
+            radio.stop()
+            advertiser = null
+            report(it)
+        }
+    }
+
     private fun reset() {
+        advertiser?.stop()
+        advertiser = null
+        controllerOnly = false
         generation++
         main.removeCallbacks(pollTask)
         token = ""
