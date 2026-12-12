@@ -19,6 +19,7 @@ import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.SparseItemUtil;
 
 import java.util.List;
+import java.util.function.IntConsumer;
 
 public final class QueueItemMenuUtil {
     private QueueItemMenuUtil() {
@@ -30,6 +31,20 @@ public final class QueueItemMenuUtil {
                                      final boolean hideDetails,
                                      final FragmentManager fragmentManager,
                                      final Context context) {
+        openPopupMenu(playQueue, item, view, hideDetails, fragmentManager, context, null);
+    }
+
+    /**
+     * Optional observer to synchronize Play Next with a shared Jam queue.
+     * The callback receives the source index before the local move.
+     */
+    public static void openPopupMenu(final PlayQueue playQueue,
+                                     final PlayQueueItem item,
+                                     final View view,
+                                     final boolean hideDetails,
+                                     final FragmentManager fragmentManager,
+                                     final Context context,
+                                     final IntConsumer onPlayNext) {
         final ContextThemeWrapper themeWrapper =
                 new ContextThemeWrapper(context, R.style.DarkPopupMenu);
 
@@ -53,6 +68,9 @@ public final class QueueItemMenuUtil {
                     if (targetIndex < playQueue.size()) {
                         playQueue.move(sourceIndex, targetIndex);
                     }
+                }
+                if (onPlayNext != null && sourceIndex >= 0) {
+                    onPlayNext.accept(sourceIndex);
                 }
                 return true;
             } else if (itemId == R.id.menu_item_remove) {
