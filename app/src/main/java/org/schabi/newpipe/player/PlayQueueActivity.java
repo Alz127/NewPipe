@@ -303,8 +303,7 @@ public final class PlayQueueActivity extends AppCompatActivity
         });
         if (joinCode == null) {
             jamClient.host();
-        }
-        else {
+        } else {
             jamClient.join(joinCode);
         }
     }
