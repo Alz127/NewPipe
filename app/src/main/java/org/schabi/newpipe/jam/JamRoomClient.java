@@ -129,8 +129,8 @@ public final class JamRoomClient {
         main.post(() -> {
             if (!closed) {
                 listener.onError(exception.getMessage() == null
+                        ? "Jam connection failed" : exception.getMessage());
             }
-                    ? "Jam connection failed" : exception.getMessage());
         });
     }
 
@@ -292,7 +292,9 @@ public final class JamRoomClient {
                 final String type = item.getStreamType().name();
                 if (!type.equals("VIDEO_STREAM") && !type.equals("AUDIO_STREAM")
                         && !type.equals("POST_LIVE_STREAM")
-                        && !type.equals("POST_LIVE_AUDIO_STREAM")) continue;
+                        && !type.equals("POST_LIVE_AUDIO_STREAM")) {
+                    continue;
+                }
                 tracks.put(new JSONObject()
                         .put("url", item.getUrl())
                         .put("title", item.getTitle())
