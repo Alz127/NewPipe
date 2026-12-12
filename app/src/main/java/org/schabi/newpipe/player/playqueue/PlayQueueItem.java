@@ -77,6 +77,25 @@ public class PlayQueueItem implements Serializable {
      * @param other the {@link PlayQueueItem} to compare against.
      * @return whether the two items are the same so the stream can be re-used.
      */
+    /**
+     * A room snapshot carries the same metadata as the queue item. Playback still resolves
+     * the stream through NewPipe Extractor when this item is selected.
+     */
+    @NonNull
+    public static PlayQueueItem fromJam(final String title, final String url,
+                                        final String artist, final int serviceId,
+                                        final long duration, final String type) {
+        final StreamType streamType;
+        try {
+            streamType = StreamType.valueOf(type);
+        } catch (IllegalArgumentException error) {
+            return new PlayQueueItem(title, url, serviceId, duration, List.of(),
+                    artist, "", StreamType.VIDEO_STREAM);
+        }
+        return new PlayQueueItem(title, url, serviceId, duration, List.of(),
+                artist, "", streamType);
+    }
+
     public boolean isSameItem(@Nullable final PlayQueueItem other) {
         if (other == null) {
             return false;
