@@ -71,15 +71,16 @@ public class PlayQueueItem implements Serializable {
         this.recoveryPosition = RECOVERY_UNSET;
     }
 
-    /** Whether these two items should be treated as the same stream
-     * for the sake of keeping the same player running when e.g. jumping between timestamps.
-     *
-     * @param other the {@link PlayQueueItem} to compare against.
-     * @return whether the two items are the same so the stream can be re-used.
-     */
     /**
-     * A room snapshot carries the same metadata as the queue item. Playback still resolves
-     * the stream through NewPipe Extractor when this item is selected.
+     * Build a queue item from Jam room metadata. Playback resolves the stream when selected.
+     *
+     * @param title track title
+     * @param url canonical stream URL
+     * @param artist uploader name
+     * @param serviceId extractor service ID
+     * @param duration duration in seconds
+     * @param type extractor stream type
+     * @return the queue item
      */
     @NonNull
     public static PlayQueueItem fromJam(final String title, final String url,
@@ -88,7 +89,7 @@ public class PlayQueueItem implements Serializable {
         final StreamType streamType;
         try {
             streamType = StreamType.valueOf(type);
-        } catch (IllegalArgumentException error) {
+        } catch (final IllegalArgumentException error) {
             return new PlayQueueItem(title, url, serviceId, duration, List.of(),
                     artist, "", StreamType.VIDEO_STREAM);
         }
@@ -96,6 +97,12 @@ public class PlayQueueItem implements Serializable {
                 artist, "", streamType);
     }
 
+    /** Whether these two items should be treated as the same stream
+     * for the sake of keeping the same player running when e.g. jumping between timestamps.
+     *
+     * @param other the {@link PlayQueueItem} to compare against.
+     * @return whether the two items are the same so the stream can be re-used.
+     */
     public boolean isSameItem(@Nullable final PlayQueueItem other) {
         if (other == null) {
             return false;
