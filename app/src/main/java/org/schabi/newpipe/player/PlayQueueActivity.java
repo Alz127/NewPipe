@@ -332,6 +332,8 @@ public final class PlayQueueActivity extends AppCompatActivity
             }
         }
         if (remote.length() == 0) return;
+        final String previousUrl = local.getItem() == null
+                ? null : local.getItem().getUrl();
         jamUpdating = true;
         try {
             for (int i = 0; i < remote.length(); i++) {
@@ -362,13 +364,22 @@ public final class PlayQueueActivity extends AppCompatActivity
             }
             final int selected = state.optInt("index", -1);
             if (selected >= 0 && selected < local.size()
-                    && selected != local.getIndex()) {
+                    && (selected != local.getIndex()
+                            || !local.getItem(selected).getUrl().equals(previousUrl))) {
                 player.selectQueueItem(local.getItem(selected));
             }
             // The server owns the shared transport state.
             if (selected >= 0 && selected < local.size()) {
                 final boolean shouldPlay = state.optBoolean("playing", false);
                 if (player.getPlayWhenReady() != shouldPlay) player.playPause();
+                if (!jamClient.isHost() && shouldPlay && !player.exoPlayerIsNull()
+                        && player.getExoPlayer().getDuration() > 0) {
+                    final long remotePosition = state.optLong("position", 0);
+                    final long localPosition = player.getExoPlayer().getCurrentPosition();
+                    if (Math.abs(remotePosition - localPosition) > 2500) {
+                        player.seekTo(remotePosition);
+                    }
+                }
             }
         } finally {
             jamUpdating = false;
