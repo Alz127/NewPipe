@@ -98,42 +98,58 @@ public final class JamRoomClient {
     }
 
     private void emit(final JSONObject reply) {
-        if (closed) return;
-        if (reply.has("token")) token = reply.optString("token");
-        if (reply.has("code")) code = reply.optString("code");
+        if (closed) {
+            return;
+        }
+        if (reply.has("token")) {
+            token = reply.optString("token");
+        }
+        if (reply.has("code")) {
+            code = reply.optString("code");
+        }
         host = reply.optBoolean("host", host);
         revision = reply.optInt("revision", revision);
-        if (reply.has("queue")) lastQueue = reply.optJSONArray("queue");
+        if (reply.has("queue")) {
+            lastQueue = reply.optJSONArray("queue");
+        }
         try {
             reply.put("queue", lastQueue);
-        } catch (Exception ignored) {
+        } catch (final Exception ignored) {
             // Snapshot was already parsed successfully.
         }
         lastState = reply;
         main.post(() -> {
-            if (!closed) listener.onSnapshot(reply);
+            if (!closed) {
+                listener.onSnapshot(reply);
+            }
         });
     }
 
     private void report(final Exception exception) {
         main.post(() -> {
-            if (!closed) listener.onError(exception.getMessage() == null
+            if (!closed) {
+                listener.onError(exception.getMessage() == null
+            }
                     ? "Jam connection failed" : exception.getMessage());
         });
     }
 
     private void poll() {
-        if (closed || code == null) return;
+        if (closed || code == null) {
+            return;
+        }
         worker.execute(() -> {
             try {
                 final JSONObject state = request("/rooms/" + code + "?revision=" + revision,
                         null);
                 emit(state);
-            } catch (Exception error) {
+            } catch (final Exception error) {
                 report(error);
             } finally {
                 main.postDelayed(() -> {
-                    if (!closed) poll();
+                    if (!closed) {
+                        poll();
+                    }
                 }, 1200);
             }
         });
@@ -144,7 +160,7 @@ public final class JamRoomClient {
             try {
                 emit(request("/rooms", new JSONObject()));
                 main.post(this::poll);
-            } catch (Exception error) {
+            } catch (final Exception error) {
                 report(error);
             }
         });
@@ -157,16 +173,20 @@ public final class JamRoomClient {
                 final JSONObject body = new JSONObject().put("controller", true);
                 emit(request("/rooms/" + code + "/join", body));
                 main.post(this::poll);
-            } catch (Exception error) {
+            } catch (final Exception error) {
                 report(error);
             }
         });
     }
 
     public void command(final String action, final JSONObject parameters) {
-        if (closed) return;
+        if (closed) {
+            return;
+        }
         worker.execute(() -> {
-            if (code == null || token == null) return;
+            if (code == null || token == null) {
+                return;
+            }
             try {
                 final JSONObject body = parameters == null
                         ? new JSONObject() : new JSONObject(parameters.toString());
@@ -174,7 +194,7 @@ public final class JamRoomClient {
                 body.put("requestId", UUID.randomUUID().toString());
                 final JSONObject reply = request("/rooms/" + code + "/commands", body);
                 emit(reply);
-            } catch (Exception error) {
+            } catch (final Exception error) {
                 report(error);
             }
         });
@@ -187,12 +207,16 @@ public final class JamRoomClient {
 
     public void transport(final String operation) {
         final JSONObject state = lastState;
-        if (state == null) return;
+        if (state == null) {
+            return;
+        }
         try {
             final String current = trackIdAt(state.optInt("index", -1));
-            if (current == null) return;
+            if (current == null) {
+                return;
+            }
             command(operation, new JSONObject().put("current", current));
-        } catch (Exception error) {
+        } catch (final Exception error) {
             report(error);
         }
     }
@@ -200,28 +224,35 @@ public final class JamRoomClient {
     public void select(final int index) {
         final String target = trackIdAt(index);
         final JSONObject state = lastState;
-        if (target == null || state == null) return;
+        if (target == null || state == null) {
+            return;
+        }
         try {
             command("select", new JSONObject().put("current",
                     trackIdAt(state.optInt("index", -1))).put("target", target));
-        } catch (Exception error) {
+        } catch (final Exception error) {
             report(error);
         }
     }
 
     public void move(final int source, final int target) {
         final JSONObject state = lastState;
-        if (state == null) return;
+        if (state == null) {
+            return;
+        }
         final String itemId = trackIdAt(source);
-        if (itemId == null) return;
+        if (itemId == null) {
+            return;
+        }
         try {
             // The target index refers to the queue AFTER removal of source.
             final int beforeIndex = target >= source ? target + 1 : target;
             final String before = trackIdAt(beforeIndex);
             command("move", new JSONObject()
                     .put("current", trackIdAt(state.optInt("index", -1)))
-                    .put("target", itemId).put("before", before == null ? JSONObject.NULL : before));
-        } catch (Exception error) {
+                    .put("target", itemId)
+                    .put("before", before == null ? JSONObject.NULL : before));
+        } catch (final Exception error) {
             report(error);
         }
     }
@@ -229,11 +260,13 @@ public final class JamRoomClient {
     public void playNext(final int index) {
         final JSONObject state = lastState;
         final String target = trackIdAt(index);
-        if (state == null || target == null) return;
+        if (state == null || target == null) {
+            return;
+        }
         try {
             command("playNext", new JSONObject().put("current",
                     trackIdAt(state.optInt("index", -1))).put("target", target));
-        } catch (Exception error) {
+        } catch (final Exception error) {
             report(error);
         }
     }
@@ -241,16 +274,20 @@ public final class JamRoomClient {
     public void shuffle(final boolean enabled) {
         try {
             command("shuffle", new JSONObject().put("enabled", enabled));
-        } catch (Exception error) {
+        } catch (final Exception error) {
             report(error);
         }
     }
 
     public void publishQueue(final PlayQueue queue) {
-        if (queue == null || queue.isEmpty()) return;
+        if (queue == null || queue.isEmpty()) {
+            return;
+        }
         final JSONArray tracks = new JSONArray();
         for (final PlayQueueItem item : queue.getStreams()) {
-            if (item.getDuration() <= 0) continue;
+            if (item.getDuration() <= 0) {
+                continue;
+            }
             try {
                 final String type = item.getStreamType().name();
                 if (!type.equals("VIDEO_STREAM") && !type.equals("AUDIO_STREAM")
@@ -263,14 +300,16 @@ public final class JamRoomClient {
                         .put("duration", item.getDuration())
                         .put("service", item.getServiceId())
                         .put("type", type));
-            } catch (Exception error) {
+            } catch (final Exception error) {
                 report(error);
             }
         }
-        if (tracks.length() == 0) return;
+        if (tracks.length() == 0) {
+            return;
+        }
         try {
             command("add", new JSONObject().put("tracks", tracks));
-        } catch (Exception error) {
+        } catch (final Exception error) {
             report(error);
         }
     }
