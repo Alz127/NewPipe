@@ -78,6 +78,10 @@ This APK uses application ID `org.listenroom.player.debug`, version code 1019 an
 
 For a two-device check, host and join, import a short playlist, start playback and seek. Check the guest’s time, pause, and skip from the host. Send both apps to the background and verify their media sessions continue. Disconnect the guest and seek on the host, then reconnect and check the track and position. End the room and confirm that both devices leave it.
 
+### Verified on 12 December 2026
+
+Build 1019 upgraded two Android 15 emulators over build 1018. The second device discovered the host over virtual Bluetooth, read the invitation over GATT, and controlled play, skip and pause without starting its own media session. Opening a shared invitation as a listening guest displayed the video on both phones. Both advanced at the end of the clip. A TXT import through Android’s document picker preserved video order and played the next entry automatically. A pasted playlist URL created a three-video bookmark. In shuffle mode the ordinary player played videos 3, 1 and 2, then stopped. All 159 Android unit tests and ten room-server tests passed. The devices used a local server and synthetic video fixture.
+
 ### Verified on 9 December 2026
 
 Build 1018 installed over 1017 on an Android 11 emulator and retained a playlist bookmark. In the ordinary video player, tapping the second of three 12-second test videos played videos 2 and 3 in order. With shuffle enabled on video 3, the player played videos 3, 1 and 2, then stopped. All 156 Android JVM tests and nine room-server tests passed. A mobile-sized browser test joined, added a song, controlled playback, reconnected and respected the host lock.
