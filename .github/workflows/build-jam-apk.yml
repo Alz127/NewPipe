@@ -23,8 +23,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Configure Android SDK
-        uses: android-actions/setup-android@v3
       - name: Build installable NewPipe Jam debug APK
         run: |
           chmod +x ./gradlew
