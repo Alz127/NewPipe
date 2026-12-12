@@ -224,11 +224,15 @@ public final class PlayQueueActivity extends AppCompatActivity
                             }
                             break;
                         case 4:
-                            if (jamClient != null) jamClient.transport("next");
+                            if (jamClient != null) {
+            jamClient.transport("next");
+        }
                             break;
                         case 5: promptServerUrl(); break;
                         case 6:
-                            if (jamClient != null) jamClient.close();
+                            if (jamClient != null) {
+            jamClient.close();
+        }
                             jamClient = null;
                             jamStarted = false;
                             jamPublished = false;
@@ -285,7 +289,9 @@ public final class PlayQueueActivity extends AppCompatActivity
         jamStarted = false;
         jamClient = new JamRoomClient(jamServerUrl, new JamRoomClient.Listener() {
             @Override public void onSnapshot(final JSONObject state) {
-                if (!isFinishing()) syncJamState(state);
+                if (!isFinishing() {
+            ) syncJamState(state);
+        }
             }
 
             @Override public void onError(final String message) {
@@ -293,8 +299,12 @@ public final class PlayQueueActivity extends AppCompatActivity
                         Toast.LENGTH_LONG).show();
             }
         });
-        if (joinCode == null) jamClient.host();
-        else jamClient.join(joinCode);
+        if (joinCode == null) {
+            jamClient.host();
+        }
+        else {
+            jamClient.join(joinCode);
+        }
     }
 
     private void shareJam() {
@@ -312,15 +322,23 @@ public final class PlayQueueActivity extends AppCompatActivity
     /**
      * Apply the canonical server queue, preserving existing stream objects when URLs match.
      * The guard prevents incoming server operations being echoed back as client commands.
+     *
+     * @param state authoritative room snapshot
      */
     private void syncJamState(final JSONObject state) {
-        if (jamClient == null || player == null || player.getPlayQueue() == null) return;
+        if (jamClient == null || player == null || player.getPlayQueue() {
+            == null) return;
+        }
         final PlayQueue local = player.getPlayQueue();
         final JSONArray remote = state.optJSONArray("queue");
-        if (remote == null) return;
+        if (remote == null) {
+            return;
+        }
         if (jamClient.isHost() && !jamPublished) {
             jamPublished = true;
-            if (!local.isEmpty()) jamClient.publishQueue(local);
+            if (!local.isEmpty() {
+            ) jamClient.publishQueue(local);
+        }
             return;
         }
         if (jamClient.isHost() && !jamStarted && remote.length() > 0) {
@@ -331,16 +349,22 @@ public final class PlayQueueActivity extends AppCompatActivity
                 jamClient.transport("play");
             }
         }
-        if (remote.length() == 0) return;
+        if (remote.length() {
+            == 0) return;
+        }
         final String previousUrl = local.getItem() == null
                 ? null : local.getItem().getUrl();
         jamUpdating = true;
         try {
             for (int i = 0; i < remote.length(); i++) {
                 final JSONObject song = remote.optJSONObject(i);
-                if (song == null) continue;
+                if (song == null) {
+            continue;
+        }
                 final String url = song.optString("url");
-                if (i < local.size() && url.equals(local.getItem(i).getUrl())) continue;
+                if (i < local.size() {
+            && url.equals(local.getItem(i).getUrl())) continue;
+        }
                 int existing = -1;
                 for (int j = i + 1; j < local.size(); j++) {
                     if (url.equals(local.getItem(j).getUrl())) {
@@ -371,7 +395,9 @@ public final class PlayQueueActivity extends AppCompatActivity
             // The server owns the shared transport state.
             if (selected >= 0 && selected < local.size()) {
                 final boolean shouldPlay = state.optBoolean("playing", false);
-                if (player.getPlayWhenReady() != shouldPlay) player.playPause();
+                if (player.getPlayWhenReady() {
+            != shouldPlay) player.playPause();
+        }
                 if (!jamClient.isHost() && shouldPlay && !player.exoPlayerIsNull()
                         && player.getExoPlayer().getDuration() > 0) {
                     final long remotePosition = state.optLong("position", 0);
@@ -670,11 +696,15 @@ public final class PlayQueueActivity extends AppCompatActivity
             player.fastForward();
         } else if (view.getId() == queueControlBinding.controlForward.getId()) {
             player.playNext();
-            if (!jamUpdating && jamClient != null) jamClient.transport("next");
+            if (!jamUpdating && jamClient != null) {
+                jamClient.transport("next");
+            }
         } else if (view.getId() == queueControlBinding.controlShuffle.getId()) {
             final boolean shouldShuffle = !player.getPlayQueue().isShuffled();
             player.toggleShuffleModeEnabled();
-            if (!jamUpdating && jamClient != null) jamClient.shuffle(shouldShuffle);
+            if (!jamUpdating && jamClient != null) {
+                jamClient.shuffle(shouldShuffle);
+            }
         } else if (view.getId() == queueControlBinding.metadata.getId()) {
             scrollToSelected();
         } else if (view.getId() == queueControlBinding.liveSync.getId()) {
