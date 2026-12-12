@@ -42,7 +42,20 @@ public final class QueueItemMenuUtil {
 
         popupMenu.setOnMenuItemClickListener(menuItem -> {
             final int itemId = menuItem.getItemId();
-            if (itemId == R.id.menu_item_remove) {
+            if (itemId == R.id.menu_item_play_next) {
+                final int sourceIndex = playQueue.indexOf(item);
+                final int currentIndex = playQueue.getIndex();
+                if (sourceIndex != -1 && sourceIndex != currentIndex) {
+                    // Keep the currently playing item uninterrupted, even when an
+                    // earlier queue entry is moved immediately after it.
+                    final int targetIndex = sourceIndex < currentIndex
+                            ? currentIndex : currentIndex + 1;
+                    if (targetIndex < playQueue.size()) {
+                        playQueue.move(sourceIndex, targetIndex);
+                    }
+                }
+                return true;
+            } else if (itemId == R.id.menu_item_remove) {
                 final int index = playQueue.indexOf(item);
                 playQueue.remove(index);
                 return true;
